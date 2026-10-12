@@ -283,7 +283,8 @@ func UpdateApplication(c *gin.Context) {
 		}
 	}
 
-	result, err := database.DB.Exec(
+	var jobID int
+	err := database.DB.QueryRow(
 		context.Background(),
 		`
 		UPDATE applications
@@ -295,20 +296,27 @@ func UpdateApplication(c *gin.Context) {
 				ELSE rejected_from
 			END
 		WHERE application_id = $3
+		RETURNING job_id
 		`,
 		data.Status,
 		data.Note,
 		id,
-	)
+	).Scan(&jobID)
 
+	if errors.Is(err, pgx.ErrNoRows) {
+		httperr.Respond(c, http.StatusNotFound, "ไม่พบข้อมูล")
+		return
+	}
 	if err != nil {
 		httperr.RespondDB(c, err)
 		return
 	}
 
-	if result.RowsAffected() == 0 {
-		httperr.Respond(c, http.StatusNotFound, "ไม่พบข้อมูล")
-		return
+	if data.Status != nil && *data.Status == "passed" {
+		if err := closeIfFull(context.Background(), jobID); err != nil {
+			httperr.RespondDB(c, err)
+			return
+		}
 	}
 
 	c.JSON(http.StatusOK, gin.H{

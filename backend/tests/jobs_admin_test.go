@@ -216,3 +216,45 @@ func TestApplicationCarriesJobStatusAndClosingDate(t *testing.T) {
 	doJSON(t, r, "PATCH", "/jobs/1", hr, map[string]any{"status": "closed", "closing_date": nil})
 	check("closed", nil)
 }
+
+func TestJobClosesWhenFull(t *testing.T) {
+	r := newTestRouter(t)
+	seedUser(t, "HR", "hr@x.com", "pw", "recruitment")
+	a := seedUser(t, "A", "a@x.com", "pw", "applicant")
+	b := seedUser(t, "B", "b@x.com", "pw", "applicant")
+	c := seedUser(t, "C", "c@x.com", "pw", "applicant")
+	hr := loginToken(t, r, "hr@x.com", "pw")
+	j := decodeMap(t, doJSON(t, r, "POST", "/jobs", hr, jobBody(map[string]any{"headcount": 1})).Body.Bytes())
+	jobPath := fmt.Sprintf("/jobs/%d", int(j["job_id"].(float64)))
+	mk := func(uid int) string {
+		w := doJSON(t, r, "POST", "/applications", hr, map[string]any{"user_id": uid, "job_id": j["job_id"]})
+		if w.Code != 201 {
+			t.Fatalf("apply: %d %s", w.Code, w.Body.String())
+		}
+		return fmt.Sprintf("/applications/%d", int(decodeMap(t, w.Body.Bytes())["application_id"].(float64)))
+	}
+	status := func() any { return decodeMap(t, doJSON(t, r, "GET", jobPath, "", nil).Body.Bytes())["status"] }
+	appA := mk(a.UserID)
+	mk(b.UserID)
+	if w := doJSON(t, r, "PATCH", appA, hr, map[string]any{"status": "interview"}); w.Code != 200 || status() != "open" {
+		t.Fatalf("not passed yet: %d %v", w.Code, status())
+	}
+	if w := doJSON(t, r, "PATCH", appA, hr, map[string]any{"status": "passed"}); w.Code != 200 || status() != "closed" {
+		t.Fatalf("full: %d %v", w.Code, status())
+	}
+	if w := doJSON(t, r, "POST", "/applications", hr, map[string]any{"user_id": c.UserID, "job_id": j["job_id"]}); w.Code != 400 {
+		t.Fatalf("apply to full job: %d", w.Code)
+	}
+	if w := doJSON(t, r, "PATCH", jobPath, hr, map[string]any{"status": "open"}); w.Code != 200 || decodeMap(t, w.Body.Bytes())["status"] != "closed" {
+		t.Fatalf("reopen while full must stay closed: %d %s", w.Code, w.Body.String())
+	}
+	if w := doJSON(t, r, "PATCH", jobPath, hr, map[string]any{"status": "open", "headcount": 2}); w.Code != 200 || decodeMap(t, w.Body.Bytes())["status"] != "open" {
+		t.Fatalf("reopen with room: %d %s", w.Code, w.Body.String())
+	}
+	if w := doJSON(t, r, "PATCH", appA+"x", hr, map[string]any{"status": "passed"}); w.Code != 400 {
+		t.Fatalf("bad id: %d", w.Code)
+	}
+	if w := doJSON(t, r, "PATCH", "/applications/99999", hr, map[string]any{"status": "passed"}); w.Code != 404 {
+		t.Fatalf("missing app: %d", w.Code)
+	}
+}

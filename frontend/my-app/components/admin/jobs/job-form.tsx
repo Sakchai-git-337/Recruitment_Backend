@@ -171,7 +171,7 @@ export function JobForm({ job }: { job?: Job }) {
       </Section>
 
       <Section title="การรับสมัคร">
-        <FormField label="สถานะ" id="status">
+        <FormField label="สถานะ" id="status" hint="ปิดอัตโนมัติเมื่อผู้ผ่านการคัดเลือกครบจำนวนที่รับ">
           <Select value={v.status} onValueChange={(x) => set("status", x as Job["status"])}>
             <SelectTrigger id="status" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>

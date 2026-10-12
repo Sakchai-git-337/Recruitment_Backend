@@ -387,5 +387,25 @@ func UpdateJob(c *gin.Context) {
 		return
 	}
 
+	if job.Status == "open" {
+		if err := closeIfFull(context.Background(), id); err != nil {
+			httperr.RespondDB(c, err)
+			return
+		}
+		if err := scanJob(database.DB.QueryRow(context.Background(), `SELECT `+jobCols+` FROM jobs WHERE job_id = $1`, id), &job); err != nil {
+			httperr.RespondDB(c, err)
+			return
+		}
+	}
+
 	c.JSON(http.StatusOK, job)
+}
+
+// closeIfFull closes an open job once its passed applications reach headcount.
+func closeIfFull(ctx context.Context, jobID int) error {
+	_, err := database.DB.Exec(ctx, `
+		UPDATE jobs SET status = 'closed'
+		WHERE job_id = $1 AND status = 'open'
+		  AND (SELECT count(*) FROM applications WHERE job_id = $1 AND status = 'passed') >= headcount`, jobID)
+	return err
 }
