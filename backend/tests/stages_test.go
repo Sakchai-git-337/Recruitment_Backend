@@ -35,7 +35,7 @@ func TestStages(t *testing.T) {
 		JobID int `json:"job_id"`
 	}
 	json.Unmarshal(must("job", 201, "POST", "/jobs", hr, map[string]any{
-		"title": "Dev", "description": "d", "requirement": "r", "location": "BKK", "status": "open"}), &j)
+		"title": "Dev", "description": "d", "requirement": "r", "location": "BKK", "status": "open", "has_probation": true}), &j)
 	mkApp := func(uid int) int {
 		var o struct {
 			ApplicationID int `json:"application_id"`
@@ -44,6 +44,14 @@ func TestStages(t *testing.T) {
 		return o.ApplicationID
 	}
 	appA, appB := mkApp(a.UserID), mkApp(b.UserID)
+	setStatus := func(app int, st string) {
+		t.Helper()
+		must("status "+st, 200, "PATCH", fmt.Sprintf("/applications/%d", app), hr, map[string]any{"status": st})
+	}
+	must("sc pending app", 400, "POST", "/screenings", hr, map[string]any{"application_id": appA, "result": "pending"})
+	must("sc no app", 404, "POST", "/screenings", hr, map[string]any{"application_id": 99999, "result": "pending"})
+	setStatus(appA, "screening")
+	setStatus(appB, "screening")
 
 	var sc, sc2 idr
 	t.Run("create ignores body actor ids", func(t *testing.T) {
@@ -53,12 +61,20 @@ func TestStages(t *testing.T) {
 			t.Fatalf("screened_by=%d", sc.ScreenedBy)
 		}
 	})
+	setStatus(appA, "interview")
+	setStatus(appB, "interview")
+	must("sc create late", 400, "POST", "/screenings", hr, map[string]any{"application_id": appA, "result": "pass"})
+	must("sc patch late", 400, "PATCH", fmt.Sprintf("/screenings/%d", sc.ScreeningID), hr, map[string]any{"note": "late"})
+	must("sc delete late", 400, "DELETE", fmt.Sprintf("/screenings/%d", sc.ScreeningID), hr, nil)
 	var iv, iv2 idr
 	json.Unmarshal(must("iv", 201, "POST", "/interviews", hr, map[string]any{"application_id": appA, "interviewer_id": 999, "interview_date": "2026-11-01", "interview_time": "10:00", "status": "scheduled", "result": "secret", "note": "private"}), &iv)
 	json.Unmarshal(must("iv2", 201, "POST", "/interviews", hr, map[string]any{"application_id": appB, "interview_date": "2026-11-02", "interview_time": "11:00", "status": "scheduled"}), &iv2)
 	if iv.InterviewerID != hrU.UserID {
 		t.Fatalf("interviewer_id=%d", iv.InterviewerID)
 	}
+	setStatus(appA, "probation")
+	setStatus(appB, "probation")
+	must("iv create late", 400, "POST", "/interviews", hr, map[string]any{"application_id": appA, "interview_date": "2026-11-01", "interview_time": "10:00", "status": "scheduled"})
 	var wt idr
 	must("wt no date", 400, "POST", "/work-tests", hr, map[string]any{"application_id": appA})
 	must("wt bad result", 400, "POST", "/work-tests", hr, map[string]any{"application_id": appA, "test_date": "2026-11-03", "test_time": "09:00", "test_result": "maybe"})
@@ -92,6 +108,7 @@ func TestStages(t *testing.T) {
 	})
 
 	t.Run("partial patch", func(t *testing.T) {
+		setStatus(appA, "screening")
 		must("sc patch", 200, "PATCH", fmt.Sprintf("/screenings/%d", sc.ScreeningID), hr, map[string]any{"note": "x"})
 		var s map[string]any
 		json.Unmarshal(must("sc get", 200, "GET", fmt.Sprintf("/screenings/%d", sc.ScreeningID), hr, nil), &s)
@@ -99,6 +116,7 @@ func TestStages(t *testing.T) {
 			t.Fatalf("%v", s)
 		}
 		must("sc bad", 400, "PATCH", fmt.Sprintf("/screenings/%d", sc.ScreeningID), hr, map[string]any{"result": "zz"})
+		setStatus(appA, "interview")
 		must("iv patch", 200, "PATCH", fmt.Sprintf("/interviews/%d", iv.InterviewID), hr, map[string]any{"status": "completed"})
 		var v map[string]any
 		json.Unmarshal(must("iv get", 200, "GET", fmt.Sprintf("/interviews/%d", iv.InterviewID), hr, nil), &v)
@@ -107,6 +125,7 @@ func TestStages(t *testing.T) {
 		}
 		must("iv bad date", 400, "PATCH", fmt.Sprintf("/interviews/%d", iv.InterviewID), hr, map[string]any{"interview_date": "nope"})
 		must("iv bad status", 400, "PATCH", fmt.Sprintf("/interviews/%d", iv.InterviewID), hr, map[string]any{"status": "zz"})
+		setStatus(appA, "probation")
 		must("wt patch", 200, "PATCH", fmt.Sprintf("/work-tests/%d", wt.TestID), hr, map[string]any{"test_note": "ok"})
 		var w map[string]any
 		json.Unmarshal(must("wt get", 200, "GET", fmt.Sprintf("/work-tests/%d", wt.TestID), hr, nil), &w)
@@ -138,11 +157,17 @@ func TestStages(t *testing.T) {
 	})
 
 	t.Run("delete", func(t *testing.T) {
-		for _, p := range []string{
-			fmt.Sprintf("/screenings/%d", sc2.ScreeningID),
-			fmt.Sprintf("/interviews/%d", iv2.InterviewID),
-			fmt.Sprintf("/work-tests/%d", wt.TestID),
+		for _, d := range []struct {
+			app    int
+			status string
+			p      string
+		}{
+			{appB, "screening", fmt.Sprintf("/screenings/%d", sc2.ScreeningID)},
+			{appB, "interview", fmt.Sprintf("/interviews/%d", iv2.InterviewID)},
+			{appA, "probation", fmt.Sprintf("/work-tests/%d", wt.TestID)},
 		} {
+			p := d.p
+			setStatus(d.app, d.status)
 			must(p+" first", 200, "DELETE", p, hr, nil)
 			must(p+" second", 404, "DELETE", p, hr, nil)
 		}

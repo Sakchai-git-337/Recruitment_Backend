@@ -37,6 +37,10 @@ func CreateScreening(c *gin.Context) {
 		return
 	}
 
+	if !checkStage(c, screening.ApplicationID, "screening") {
+		return
+	}
+
 	err := database.DB.QueryRow(
 		context.Background(),
 		`
@@ -176,6 +180,10 @@ func UpdateScreening(c *gin.Context) {
 		return
 	}
 
+	if !checkRecordStage(c, "screenings", "screening_id", id, "screening") {
+		return
+	}
+
 	result, err := database.DB.Exec(
 		context.Background(),
 		`
@@ -205,13 +213,16 @@ func UpdateScreening(c *gin.Context) {
 }
 
 func DeleteScreening(c *gin.Context) {
-	deleteByID(c, "screenings", "screening_id", "Screening deleted successfully")
+	deleteByID(c, "screenings", "screening_id", "Screening deleted successfully", "screening")
 }
 
 // deleteByID: table/col are compile-time constants from callers, never user input.
-func deleteByID(c *gin.Context, table, col, msg string) {
+func deleteByID(c *gin.Context, table, col, msg, stage string) {
 	id, ok := httperr.ParseID(c)
 	if !ok {
+		return
+	}
+	if !checkRecordStage(c, table, col, id, stage) {
 		return
 	}
 	result, err := database.DB.Exec(context.Background(), "DELETE FROM "+table+" WHERE "+col+" = $1", id)

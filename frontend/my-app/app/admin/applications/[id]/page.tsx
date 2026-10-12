@@ -194,7 +194,7 @@ export default function ApplicationDetailPage() {
         </TabsContent>
 
         <TabsContent value="selection" className="print:hidden">
-          <SelectionPanel appId={app.application_id} screenings={data.screenings} interviews={data.interviews} workTests={data.workTests} run={run} busy={busy} />
+          <SelectionPanel appId={app.application_id} status={app.status} screenings={data.screenings} interviews={data.interviews} workTests={data.workTests} run={run} busy={busy} />
         </TabsContent>
 
         <TabsContent value="note" className="print:hidden">

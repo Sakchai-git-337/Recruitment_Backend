@@ -56,6 +56,10 @@ func CreateInterview(c *gin.Context) {
 		return
 	}
 
+	if !checkStage(c, interview.ApplicationID, "interview") {
+		return
+	}
+
 	err := database.DB.QueryRow(
 		context.Background(),
 		`
@@ -191,6 +195,10 @@ func UpdateInterview(c *gin.Context) {
 		return
 	}
 
+	if !checkRecordStage(c, "interviews", "interview_id", id, "interview") {
+		return
+	}
+
 	// a malformed date/time fails the ::date/::time cast and RespondDB maps it to 400
 	result, err := database.DB.Exec(
 		context.Background(),
@@ -227,5 +235,5 @@ func UpdateInterview(c *gin.Context) {
 }
 
 func DeleteInterview(c *gin.Context) {
-	deleteByID(c, "interviews", "interview_id", "Interview deleted successfully")
+	deleteByID(c, "interviews", "interview_id", "Interview deleted successfully", "interview")
 }

@@ -2,8 +2,8 @@ package handlers
 
 import (
 	"context"
-	"net/http"
 	"fmt"
+	"net/http"
 	"strconv"
 
 	"backend/database"
@@ -49,6 +49,10 @@ func CreateWorkTest(c *gin.Context) {
 	}
 	if !validTestResult(test.TestResult) {
 		httperr.Respond(c, http.StatusBadRequest, "test_result ไม่ถูกต้อง")
+		return
+	}
+
+	if !checkStage(c, test.ApplicationID, "probation") {
 		return
 	}
 
@@ -171,6 +175,10 @@ func UpdateWorkTest(c *gin.Context) {
 		return
 	}
 
+	if !checkRecordStage(c, "work_tests", "test_id", id, "probation") {
+		return
+	}
+
 	result, err := database.DB.Exec(
 		context.Background(),
 		`
@@ -204,5 +212,5 @@ func UpdateWorkTest(c *gin.Context) {
 }
 
 func DeleteWorkTest(c *gin.Context) {
-	deleteByID(c, "work_tests", "test_id", "Work test deleted successfully")
+	deleteByID(c, "work_tests", "test_id", "Work test deleted successfully", "probation")
 }

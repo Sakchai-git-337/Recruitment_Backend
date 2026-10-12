@@ -4,8 +4,8 @@ import { useState, type ReactNode } from "react"
 import { ClipboardCheck, ListChecks, Plus, Trash2, Users } from "lucide-react"
 import { api } from "@/lib/api"
 import {
-  INTERVIEW_STATUS_LABEL, RESULT_LABEL,
-  type Interview, type InterviewStatus, type Result, type Screening, type WorkTest,
+  APP_STATUS_LABEL, INTERVIEW_STATUS_LABEL, RESULT_LABEL,
+  type AppStatus, type Interview, type InterviewStatus, type Result, type Screening, type WorkTest,
 } from "@/lib/types"
 import { formatDate } from "@/lib/format"
 import { FormField } from "@/components/app/form-field"
@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 
 /** runs a mutation with busy flag + toast + reload; resolves true on success */
 export type Run = (fn: () => Promise<unknown>, okMsg: string) => Promise<boolean>
-type P = { run: Run; busy: boolean }
+type P = { run: Run; busy: boolean; readOnly?: boolean }
 
 const day = (s: string) => s.slice(0, 10)
 const time = (s: string) => s.slice(0, 5)
@@ -32,7 +32,7 @@ function Pick<T extends string>({ value, onChange, labels, label }: { value: T; 
   )
 }
 
-function Section({ title, icon: Icon, empty, list, form }: { title: string; icon: typeof Users; empty: string; list: ReactNode[]; form: ReactNode }) {
+function Section({ title, icon: Icon, empty, list, form, lockedHint }: { title: string; icon: typeof Users; empty: string; list: ReactNode[]; form: ReactNode | null; lockedHint: string }) {
   return (
     <section className="rounded-xl border bg-card shadow-xs">
       <div className="flex items-center gap-2 border-b px-5 py-4">
@@ -43,26 +43,32 @@ function Section({ title, icon: Icon, empty, list, form }: { title: string; icon
       <div className="space-y-3 p-5">
         {list.length === 0 ? <p className="rounded-lg border border-dashed py-6 text-center text-sm text-muted-foreground">{empty}</p> : list}
       </div>
-      <div className="rounded-b-xl border-t bg-muted/60 p-5">{form}</div>
+      {form ? (
+        <div className="rounded-b-xl border-t bg-muted/60 p-5">{form}</div>
+      ) : (
+        <div className="rounded-b-xl border-t bg-muted/60 p-5 text-sm text-muted-foreground">{lockedHint}</div>
+      )}
     </section>
   )
 }
 
 /** one saved item: editable fields + save/delete (delete asks for confirmation) */
-function Row({ children, onSave, onDelete, busy, canSave = true, meta }: {
-  children: ReactNode; onSave: () => void; onDelete: () => Promise<boolean>; busy: boolean; canSave?: boolean; meta?: ReactNode
+function Row({ children, onSave, onDelete, busy, canSave = true, meta, readOnly }: {
+  readOnly?: boolean; children: ReactNode; onSave: () => void; onDelete: () => Promise<boolean>; busy: boolean; canSave?: boolean; meta?: ReactNode
 }) {
   const [confirm, setConfirm] = useState(false)
   return (
     <div className="rounded-lg border bg-card p-4">
       {meta && <p className="mb-3 text-xs font-medium text-muted-foreground">{meta}</p>}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
-      <div className="mt-4 flex justify-end gap-2">
+      <fieldset disabled={readOnly} className="contents">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
+      </fieldset>
+      {!readOnly && <div className="mt-4 flex justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" className="text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300" disabled={busy} onClick={() => setConfirm(true)}>
           <Trash2 className="size-4" />ลบ
         </Button>
         <Button type="button" size="sm" disabled={busy || !canSave} onClick={onSave}>บันทึก</Button>
-      </div>
+      </div>}
       <ConfirmDialog
         open={confirm} onOpenChange={setConfirm} title="ลบรายการนี้?" description="การลบไม่สามารถย้อนกลับได้"
         confirmLabel="ลบ" destructive
@@ -72,12 +78,12 @@ function Row({ children, onSave, onDelete, busy, canSave = true, meta }: {
   )
 }
 
-function ScreeningRow({ s, run, busy }: { s: Screening } & P) {
+function ScreeningRow({ s, run, busy, readOnly }: { s: Screening } & P) {
   const [result, setResult] = useState<Result>(s.result)
   const [note, setNote] = useState(s.note)
   return (
     <Row
-      busy={busy} meta={formatDate(s.screening_date)}
+      busy={busy} readOnly={readOnly} meta={formatDate(s.screening_date)}
       onSave={() => run(() => api(`/screenings/${s.screening_id}`, { method: "PATCH", body: { result, note } }), "บันทึกแล้ว")}
       onDelete={() => run(() => api(`/screenings/${s.screening_id}`, { method: "DELETE" }), "ลบแล้ว")}
     >
@@ -87,7 +93,7 @@ function ScreeningRow({ s, run, busy }: { s: Screening } & P) {
   )
 }
 
-function InterviewRow({ i, run, busy }: { i: Interview } & P) {
+function InterviewRow({ i, run, busy, readOnly }: { i: Interview } & P) {
   const [date, setDate] = useState(day(i.interview_date))
   const [t, setT] = useState(time(i.interview_time))
   const [status, setStatus] = useState<InterviewStatus>(i.status)
@@ -95,7 +101,7 @@ function InterviewRow({ i, run, busy }: { i: Interview } & P) {
   const [note, setNote] = useState(i.note)
   return (
     <Row
-      busy={busy} canSave={!!date && !!t}
+      busy={busy} readOnly={readOnly} canSave={!!date && !!t}
       onSave={() => run(() => api(`/interviews/${i.interview_id}`, { method: "PATCH", body: { interview_date: date, interview_time: t, status, result, note } }), "บันทึกแล้ว")}
       onDelete={() => run(() => api(`/interviews/${i.interview_id}`, { method: "DELETE" }), "ลบแล้ว")}
     >
@@ -108,14 +114,14 @@ function InterviewRow({ i, run, busy }: { i: Interview } & P) {
   )
 }
 
-function WorkTestRow({ w, run, busy }: { w: WorkTest } & P) {
+function WorkTestRow({ w, run, busy, readOnly }: { w: WorkTest } & P) {
   const [date, setDate] = useState(day(w.test_date))
   const [t, setT] = useState(time(w.test_time))
   const [result, setResult] = useState((w.test_result || "pending") as Result)
   const [note, setNote] = useState(w.test_note)
   return (
     <Row
-      busy={busy} canSave={!!date && !!t}
+      busy={busy} readOnly={readOnly} canSave={!!date && !!t}
       onSave={() => run(() => api(`/work-tests/${w.test_id}`, { method: "PATCH", body: { test_date: date, test_time: t, test_result: result, test_note: note } }), "บันทึกแล้ว")}
       onDelete={() => run(() => api(`/work-tests/${w.test_id}`, { method: "DELETE" }), "ลบแล้ว")}
     >
@@ -181,18 +187,23 @@ function AddWorkTest({ appId, run, busy }: { appId: number } & P) {
   )
 }
 
-export function SelectionPanel({ appId, screenings, interviews, workTests, run, busy }: {
-  appId: number; screenings: Screening[]; interviews: Interview[]; workTests: WorkTest[]
+export function SelectionPanel({ appId, status, screenings, interviews, workTests, run, busy }: {
+  appId: number; status: AppStatus; screenings: Screening[]; interviews: Interview[]; workTests: WorkTest[]
 } & P) {
   const p = { run, busy }
+  const open = (stage: AppStatus) => status === stage
+  const hint = (stage: AppStatus) => `เพิ่มหรือแก้ไขได้เมื่อผู้สมัครอยู่ในสถานะ “${APP_STATUS_LABEL[stage]}”`
   return (
     <div className="space-y-6">
-      <Section title="คัดกรอง" icon={ListChecks} empty="ยังไม่มีการคัดกรอง"
-        list={screenings.map((s) => <ScreeningRow key={s.screening_id} s={s} {...p} />)} form={<AddScreening appId={appId} {...p} />} />
-      <Section title="สัมภาษณ์" icon={Users} empty="ยังไม่มีการนัดสัมภาษณ์"
-        list={interviews.map((i) => <InterviewRow key={i.interview_id} i={i} {...p} />)} form={<AddInterview appId={appId} {...p} />} />
-      <Section title="การทดสอบงาน" icon={ClipboardCheck} empty="ยังไม่มีการนัดทดสอบงาน"
-        list={workTests.map((w) => <WorkTestRow key={w.test_id} w={w} {...p} />)} form={<AddWorkTest appId={appId} {...p} />} />
+      <Section title="คัดกรอง" icon={ListChecks} empty="ยังไม่มีการคัดกรอง" lockedHint={hint("screening")}
+        list={screenings.map((s) => <ScreeningRow key={s.screening_id} s={s} {...p} readOnly={!open("screening")} />)}
+        form={open("screening") ? <AddScreening appId={appId} {...p} /> : null} />
+      <Section title="สัมภาษณ์" icon={Users} empty="ยังไม่มีการนัดสัมภาษณ์" lockedHint={hint("interview")}
+        list={interviews.map((i) => <InterviewRow key={i.interview_id} i={i} {...p} readOnly={!open("interview")} />)}
+        form={open("interview") ? <AddInterview appId={appId} {...p} /> : null} />
+      <Section title="การทดสอบงาน" icon={ClipboardCheck} empty="ยังไม่มีการนัดทดสอบงาน" lockedHint={hint("probation")}
+        list={workTests.map((w) => <WorkTestRow key={w.test_id} w={w} {...p} readOnly={!open("probation")} />)}
+        form={open("probation") ? <AddWorkTest appId={appId} {...p} /> : null} />
     </div>
   )
 }
