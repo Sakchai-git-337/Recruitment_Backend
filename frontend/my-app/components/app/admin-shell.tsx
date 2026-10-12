@@ -4,7 +4,7 @@ import { toast } from "sonner"
 import { useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { Briefcase, FileText, LayoutDashboard, LogOut, Menu, UserCog, type LucideIcon } from "lucide-react"
+import { Briefcase, DatabaseBackup, FileText, LayoutDashboard, LogOut, Menu, UserCog, type LucideIcon } from "lucide-react"
 import { api, logout, useUser } from "@/lib/api"
 import { initials } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -19,6 +19,7 @@ const NAV: { href: string; label: string; icon: LucideIcon; exact?: boolean }[] 
   { href: "/admin/jobs", label: "ตำแหน่งงาน", icon: Briefcase },
   { href: "/admin/applications", label: "ผู้สมัคร", icon: FileText },
   { href: "/admin/users", label: "ผู้ใช้", icon: UserCog },
+  { href: "/admin/backup", label: "สำรองข้อมูล", icon: DatabaseBackup },
 ]
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {

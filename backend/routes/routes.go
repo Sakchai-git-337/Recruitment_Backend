@@ -48,6 +48,8 @@ func Setup() *gin.Engine {
 	hr.GET("/users", handlers.GetUsers)
 	hr.POST("/admin/users", handlers.AdminCreateUser)
 	hr.DELETE("/users/:id", handlers.DeleteUser)
+	hr.GET("/admin/backup", handlers.Backup)
+	hr.POST("/admin/restore", handlers.Restore)
 	hr.POST("/jobs", handlers.CreateJob)
 	hr.PATCH("/jobs/:id", handlers.UpdateJob)
 	hr.DELETE("/jobs/:id", handlers.DeleteJob)
