@@ -46,7 +46,7 @@ Backend (`handlers/screenings.go`, `interviews.go`, `worktests.go`):
 - Model `WorkTest`: `TestDate string` ("YYYY-MM-DD") and `TestTime string` ("HH:MM"), matching `Interview`. Validate both on create; update may change them.
 - Route: move `GET /work-tests` from the `hr` group to `auth`. Non-HR callers see only work tests on their own applications (JOIN `applications`, filter `a.user_id`), with `test_result` and `test_note` blanked — same as `GetInterviews`.
 - UI: section title "การทดสอบงาน", add button "นัดวันทดสอบงาน", toast "นัดวันทดสอบงานแล้ว", fields วันที่ + เวลา + หมายเหตุ. Row shows/edits date, time, result, note.
-- Applicant page fetches `/work-tests` alongside `/interviews` and shows the next work test with `test_result === "pending"` and date ≥ today: "นัดทดสอบงาน **<date>** เวลา **<HH:MM> น.**" (same banner style as the interview one). Not shown for `passed`/`rejected` applications.
+- Applicant page fetches `/work-tests` alongside `/interviews` and shows the next work test with date ≥ today (the applicant cannot see `test_result`, it is blanked, so the date alone decides): "นัดทดสอบงาน **<date>** เวลา **<HH:MM> น.**" (same banner style as the interview one). Not shown for `passed`/`rejected` applications.
 
 ## 5. Auto-close when full
 
