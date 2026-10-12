@@ -176,7 +176,7 @@ export function JobForm({ job }: { job?: Job }) {
         <FormField label="วันปิดรับสมัคร" id="closing_date" hint="เว้นว่าง = ไม่กำหนด">
           <Input id="closing_date" type="date" value={v.closing_date} onChange={(e) => set("closing_date", e.target.value)} />
         </FormField>
-        <FormField label="ขั้นทดลองงาน" id="has_probation" hint="มีขั้นทดลองงานก่อนสัมภาษณ์หรือไม่">
+        <FormField label="ขั้นทดลองงาน" id="has_probation" hint="มีขั้นทดลองงานหลังสัมภาษณ์หรือไม่">
           <Select value={v.has_probation ? "yes" : "no"} onValueChange={(x) => set("has_probation", x === "yes")}>
             <SelectTrigger id="has_probation" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>

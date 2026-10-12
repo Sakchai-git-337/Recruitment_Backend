@@ -39,7 +39,7 @@ export type WorkTest = {
   test_date: string; test_result: string; test_note: string
 }
 
-export const APP_STATUSES: AppStatus[] = ["pending", "screening", "probation", "interview", "passed", "rejected"]
+export const APP_STATUSES: AppStatus[] = ["pending", "screening", "interview", "probation", "passed", "rejected"]
 
 export const APP_STATUS_LABEL: Record<AppStatus, string> = {
   pending: "รอพิจารณา",

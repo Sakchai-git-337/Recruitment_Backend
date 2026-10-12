@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
-import { CalendarClock, FileText, Folder, Inbox, Lock } from "lucide-react"
+import { CalendarClock, FileText, Folder, Inbox, Lock, Search } from "lucide-react"
 import { api } from "@/lib/api"
 import { formatDate } from "@/lib/format"
 import { localToday, showClosedNotice } from "@/lib/job-closed"
@@ -98,6 +98,12 @@ function Content() {
                   <StatusBadge status={a.status} />
                 </div>
                 <StatusStepper status={a.status} rejectedFrom={a.rejected_from} hasProbation={a.job_has_probation} className="mt-6 mb-1" />
+                {a.status === "screening" && (
+                  <div className="mt-5 flex items-center gap-3 rounded-lg border border-sky-200 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-sm text-sky-900 dark:text-sky-200">
+                    <Search className="size-5 shrink-0 text-sky-600 dark:text-sky-400" />
+                    <span>อยู่ระหว่างการคัดกรอง เมื่อผ่านจะเข้าสู่การสัมภาษณ์ต่อไป</span>
+                  </div>
+                )}
                 {showClosedNotice(a) && (
                   <div className="mt-5 flex items-center gap-3 rounded-lg border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
                     <Lock className="size-5 shrink-0 text-amber-600 dark:text-amber-400" />

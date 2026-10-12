@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { countByStatus, groupByStatus, type Application } from "./types.ts"
+import { APP_STATUSES, countByStatus, groupByStatus, type Application } from "./types.ts"
 import { api, apiUpload, logout, setSession } from "./api.ts"
 import { safeNext } from "./safe-next.ts"
 import { initials, timeAgo } from "./format.ts"
@@ -147,4 +147,8 @@ test("timeAgo: hours, days, then the date", () => {
   assert.equal(timeAgo(ago(3 * 864e5), now), "3 วันที่แล้ว")
   assert.match(timeAgo(ago(45 * 864e5), now), /2569/)
   assert.equal(timeAgo("", now), "-")
+})
+
+test("status order: probation comes after interview", () => {
+  assert.deepEqual(APP_STATUSES, ["pending", "screening", "interview", "probation", "passed", "rejected"])
 })
