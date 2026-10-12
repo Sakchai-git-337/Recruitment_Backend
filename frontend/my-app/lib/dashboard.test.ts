@@ -12,6 +12,11 @@ test("countThisMonth counts only the current calendar month", () => {
   assert.equal(countThisMonth(apps, new Date(2026, 9, 12)), 2)
 })
 
+test("countThisMonth uses the local month of the apply instant", () => {
+  const first3am = new Date(2026, 9, 1, 3, 0).toISOString() // local Oct 1, whatever the UTC date is
+  assert.equal(countThisMonth([app(1, 1, "A", first3am)], new Date(2026, 9, 12)), 1)
+})
+
 test("applicantsByJob groups and sorts by count", () => {
   const apps = [app(1, 1, "A", ""), app(2, 2, "B", ""), app(3, 2, "B", "")]
   assert.deepEqual(applicantsByJob(apps), [{ job_id: 2, title: "B", count: 2 }, { job_id: 1, title: "A", count: 1 }])

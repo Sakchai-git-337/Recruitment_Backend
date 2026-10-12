@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -46,18 +47,32 @@ func Backup(c *gin.Context) {
 
 // Restore replaces ALL data with the file's, in one transaction; any error leaves the database untouched.
 func Restore(c *gin.Context) {
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 200<<20)
+	// ponytail: the whole file (documents inlined as hex) is held in memory; stream the restore if backups outgrow 1 GB
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<30)
 	var in struct {
 		Version int                        `json:"version"`
 		Tables  map[string]json.RawMessage `json:"tables"`
 	}
-	if err := c.ShouldBindJSON(&in); err != nil || in.Version != backupVersion {
+	if err := c.ShouldBindJSON(&in); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			httperr.Respond(c, http.StatusRequestEntityTooLarge, "ไฟล์สำรองมีขนาดใหญ่เกินกว่าที่ระบบรับได้ (สูงสุด 1 GB)")
+			return
+		}
+		httperr.Respond(c, http.StatusBadRequest, "ไฟล์สำรองข้อมูลไม่ถูกต้อง")
+		return
+	}
+	if in.Version != backupVersion {
 		httperr.Respond(c, http.StatusBadRequest, "ไฟล์สำรองข้อมูลไม่ถูกต้อง")
 		return
 	}
 	known := map[string]bool{}
 	for _, t := range backupTables {
 		known[t.name] = true
+		if _, ok := in.Tables[t.name]; !ok {
+			httperr.Respond(c, http.StatusBadRequest, "ไฟล์สำรองข้อมูลไม่ถูกต้อง")
+			return
+		}
 	}
 	for k := range in.Tables {
 		if !known[k] {

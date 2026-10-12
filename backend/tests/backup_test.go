@@ -47,9 +47,21 @@ func TestBackupRestore(t *testing.T) {
 	if w := doJSON(t, r, "POST", "/admin/restore", hr, bad); w.Code != 400 {
 		t.Fatalf("bad version: %d", w.Code)
 	}
-	noHR := map[string]any{"version": 1, "tables": map[string]any{"users": []any{}}}
+	noHR := map[string]any{"version": 1, "tables": map[string]any{
+		"users": []any{}, "jobs": []any{}, "applications": []any{}, "application_forms": []any{},
+		"application_documents": []any{}, "screenings": []any{}, "interviews": []any{}, "work_tests": []any{},
+	}}
 	if w := doJSON(t, r, "POST", "/admin/restore", hr, noHR); w.Code != 400 {
 		t.Fatalf("no recruitment user: %d", w.Code)
+	}
+	partial := map[string]any{}
+	for k, v := range snap["tables"].(map[string]any) {
+		if k != "work_tests" {
+			partial[k] = v
+		}
+	}
+	if w := doJSON(t, r, "POST", "/admin/restore", hr, map[string]any{"version": 1, "tables": partial}); w.Code != 400 {
+		t.Fatalf("missing table key: %d", w.Code)
 	}
 	unknown := map[string]any{"version": 1, "tables": map[string]any{"sessions": []any{}}}
 	if w := doJSON(t, r, "POST", "/admin/restore", hr, unknown); w.Code != 400 {

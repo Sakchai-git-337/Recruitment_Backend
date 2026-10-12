@@ -4,7 +4,7 @@ import { localToday } from "./job-closed.ts"
 /** applications whose apply_date falls in the current local calendar month */
 export function countThisMonth(apps: Application[], now = new Date()): number {
   const month = localToday(now).slice(0, 7)
-  return apps.filter((a) => a.apply_date.slice(0, 7) === month).length
+  return apps.filter((a) => localToday(new Date(a.apply_date)).slice(0, 7) === month).length
 }
 
 export function applicantsByJob(apps: Application[]): { job_id: number; title: string; count: number }[] {

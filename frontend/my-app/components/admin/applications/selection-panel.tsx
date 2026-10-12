@@ -187,8 +187,8 @@ function AddWorkTest({ appId, run, busy }: { appId: number } & P) {
   )
 }
 
-export function SelectionPanel({ appId, status, screenings, interviews, workTests, run, busy }: {
-  appId: number; status: AppStatus; screenings: Screening[]; interviews: Interview[]; workTests: WorkTest[]
+export function SelectionPanel({ appId, status, screenings, interviews, workTests, hasProbation = true, run, busy }: {
+  appId: number; status: AppStatus; screenings: Screening[]; interviews: Interview[]; workTests: WorkTest[]; hasProbation?: boolean
 } & P) {
   const p = { run, busy }
   const open = (stage: AppStatus) => status === stage
@@ -201,9 +201,9 @@ export function SelectionPanel({ appId, status, screenings, interviews, workTest
       <Section title="สัมภาษณ์" icon={Users} empty="ยังไม่มีการนัดสัมภาษณ์" lockedHint={hint("interview")}
         list={interviews.map((i) => <InterviewRow key={i.interview_id} i={i} {...p} readOnly={!open("interview")} />)}
         form={open("interview") ? <AddInterview appId={appId} {...p} /> : null} />
-      <Section title="การทดสอบงาน" icon={ClipboardCheck} empty="ยังไม่มีการนัดทดสอบงาน" lockedHint={hint("probation")}
+      {(hasProbation || workTests.length > 0) && <Section title="การทดสอบงาน" icon={ClipboardCheck} empty="ยังไม่มีการนัดทดสอบงาน" lockedHint={hasProbation ? hint("probation") : "ตำแหน่งนี้ไม่มีขั้นทดลองงาน"}
         list={workTests.map((w) => <WorkTestRow key={w.test_id} w={w} {...p} readOnly={!open("probation")} />)}
-        form={open("probation") ? <AddWorkTest appId={appId} {...p} /> : null} />
+        form={open("probation") ? <AddWorkTest appId={appId} {...p} /> : null} />}
     </div>
   )
 }

@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS work_tests (
 -- appointment time; test_date becomes a plain date (old rows held the UTC instant of Bangkok midnight)
 ALTER TABLE work_tests ADD COLUMN IF NOT EXISTS test_time TIME NOT NULL DEFAULT '09:00';
 DO $$ BEGIN
-  IF (SELECT data_type FROM information_schema.columns WHERE table_name = 'work_tests' AND column_name = 'test_date') <> 'date' THEN
+  IF (SELECT data_type FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'work_tests' AND column_name = 'test_date') <> 'date' THEN
     ALTER TABLE work_tests ALTER COLUMN test_date TYPE DATE USING (test_date + interval '7 hours')::date;
   END IF;
 END $$;
