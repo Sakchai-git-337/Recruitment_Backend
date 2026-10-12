@@ -2,16 +2,18 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { Briefcase, CalendarCheck, CheckCircle2, FileText, Inbox } from "lucide-react"
+import { Briefcase, CalendarCheck, CalendarPlus, CheckCircle2, FileText, Inbox } from "lucide-react"
 import { api } from "@/lib/api"
 import { countByStatus, type Application, type Job } from "@/lib/types"
 import { formatDate } from "@/lib/format"
+import { applicantsByJob, countThisMonth } from "@/lib/dashboard"
 import { PageHeader } from "@/components/app/page-header"
 import { StatCard } from "@/components/app/stat-card"
 import { EmptyState } from "@/components/app/empty-state"
 import { ErrorState, LoadingState } from "@/components/app/states"
 import { StatusBadge } from "@/components/app/status-badge"
 import { PipelineBar } from "@/components/admin/dashboard/pipeline-bar"
+import { ApplicantsByJob } from "@/components/admin/dashboard/applicants-by-job"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { initials } from "@/lib/format"
 
@@ -51,9 +53,10 @@ export default function AdminHome() {
   return (
     <>
       <PageHeader title="ภาพรวม" description="สรุปการรับสมัครงานทั้งหมด" />
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-5">
         <StatCard label="ตำแหน่งที่เปิดรับ" value={openJobs.length} icon={Briefcase} hint={`จากทั้งหมด ${jobs.length} ตำแหน่ง`} />
         <StatCard label="ผู้สมัครทั้งหมด" value={apps.length} icon={FileText} />
+        <StatCard label="ผู้สมัครใหม่เดือนนี้" value={countThisMonth(apps)} icon={CalendarPlus} />
         <StatCard label="รอสัมภาษณ์" value={counts.interview} icon={CalendarCheck} />
         <StatCard label="ผ่านการคัดเลือก" value={counts.passed} icon={CheckCircle2} />
       </div>
@@ -61,6 +64,11 @@ export default function AdminHome() {
       <section className={`${card} mt-6 p-5`}>
         <h2 className="mb-4 font-semibold text-foreground">สถานะการสมัคร</h2>
         <PipelineBar counts={counts} />
+      </section>
+
+      <section className={`${card} mt-6 p-5`}>
+        <h2 className="mb-4 font-semibold text-foreground">ผู้สมัครแยกตามตำแหน่งงาน</h2>
+        <ApplicantsByJob rows={applicantsByJob(apps)} />
       </section>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
