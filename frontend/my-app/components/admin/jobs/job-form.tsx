@@ -17,7 +17,7 @@ type Values = {
   title: string; department: string; employment_type: EmploymentType; location: string; headcount: string
   salary_min: string; salary_max: string; description: string; requirement: string
   status: Job["status"]; closing_date: string; has_probation: boolean
-  min_age: string; min_experience_years: string; min_education: string
+  min_age: string; max_age: string; min_experience_years: string; min_education: string
 }
 
 const toValues = (j?: Job): Values => ({
@@ -27,6 +27,7 @@ const toValues = (j?: Job): Values => ({
   description: j?.description ?? "", requirement: j?.requirement ?? "",
   status: j?.status ?? "open", closing_date: j?.closing_date ?? "", has_probation: j?.has_probation ?? false,
   min_age: j?.min_age != null ? String(j.min_age) : "",
+  max_age: j?.max_age != null ? String(j.max_age) : "",
   min_experience_years: j?.min_experience_years != null ? String(j.min_experience_years) : "",
   min_education: j?.min_education ?? "",
 })
@@ -47,6 +48,9 @@ function validate(v: Values): Record<string, string> {
   }
   const age = num(v.min_age)
   if (age !== null && (!Number.isInteger(age) || age < 15 || age > 70)) e.min_age = "ต้องเป็นจำนวนเต็ม 15-70"
+  const maxAge = num(v.max_age)
+  if (maxAge !== null && (!Number.isInteger(maxAge) || maxAge < 15 || maxAge > 70)) e.max_age = "ต้องเป็นจำนวนเต็ม 15-70"
+  else if (maxAge !== null && age !== null && !e.min_age && maxAge < age) e.max_age = "อายุสูงสุดต้องไม่น้อยกว่าอายุขั้นต่ำ"
   const exp = num(v.min_experience_years)
   if (exp !== null && (!Number.isInteger(exp) || exp < 0 || exp > 50)) e.min_experience_years = "ต้องเป็นจำนวนเต็ม 0-50"
   const [a, b] = [num(v.salary_min), num(v.salary_max)]
@@ -88,7 +92,7 @@ export function JobForm({ job }: { job?: Job }) {
       salary_min: num(v.salary_min), salary_max: num(v.salary_max),
       description: v.description.trim(), requirement: v.requirement.trim(),
       status: v.status, closing_date: v.closing_date || null, has_probation: v.has_probation,
-      min_age: num(v.min_age), min_experience_years: num(v.min_experience_years), min_education: v.min_education,
+      min_age: num(v.min_age), max_age: num(v.max_age), min_experience_years: num(v.min_experience_years), min_education: v.min_education,
     }
     setSaving(true)
     try {
@@ -148,6 +152,9 @@ export function JobForm({ job }: { job?: Job }) {
       <Section title="เกณฑ์คัดกรองผู้สมัคร" description="ระบบจะไม่รับใบสมัครที่ไม่ผ่านเกณฑ์ เว้นว่างไว้หากไม่กำหนด">
         <FormField label="อายุขั้นต่ำ (ปี)" id="min_age" error={errors.min_age}>
           <Input id="min_age" type="number" min={15} max={70} value={v.min_age} onChange={(e) => set("min_age", e.target.value)} placeholder="เช่น 22" aria-invalid={!!errors.min_age} />
+        </FormField>
+        <FormField label="อายุสูงสุด (ปี)" id="max_age" error={errors.max_age}>
+          <Input id="max_age" type="number" min={15} max={70} value={v.max_age} onChange={(e) => set("max_age", e.target.value)} placeholder="เช่น 45" aria-invalid={!!errors.max_age} />
         </FormField>
         <FormField label="ประสบการณ์ทำงานขั้นต่ำ (ปี)" id="min_experience_years" error={errors.min_experience_years}>
           <Input id="min_experience_years" type="number" min={0} max={50} value={v.min_experience_years} onChange={(e) => set("min_experience_years", e.target.value)} placeholder="เช่น 2" aria-invalid={!!errors.min_experience_years} />

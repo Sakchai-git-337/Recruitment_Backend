@@ -13,7 +13,7 @@ export type Job = {
   headcount: number; closing_date: string | null // YYYY-MM-DD
   has_probation: boolean
   /** applicant requirements (null / "" = none); min_education is an education level key */
-  min_age: number | null; min_experience_years: number | null; min_education: string
+  min_age: number | null; max_age: number | null; min_experience_years: number | null; min_education: string
   created_at: string // when the job was posted (ISO)
 }
 export type ApplicationDocument = {

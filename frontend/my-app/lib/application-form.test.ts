@@ -249,4 +249,8 @@ test("job requirements: minimum age, experience and education", () => {
   assert.equal(validateStep(5, f, { min_education: "vocational_cert" }).education, undefined)
   assert.deepEqual(requirementLines({ min_age: 22, min_experience_years: 2, min_education: "bachelor" }),
     ["อายุ 22 ปีขึ้นไป", "ประสบการณ์ทำงาน 2 ปีขึ้นไป", "วุฒิการศึกษา ปริญญาตรี ขึ้นไป"])
+  assert.ok(validateStep(2, f, { max_age: age - 1 }).date_of_birth?.includes(`ไม่เกิน ${age - 1} ปี`))
+  assert.equal(validateStep(2, f, { max_age: age }).date_of_birth, undefined)
+  assert.deepEqual(requirementLines({ min_age: 18, max_age: 45 }), ["อายุ 18-45 ปี"])
+  assert.deepEqual(requirementLines({ max_age: 45 }), ["อายุไม่เกิน 45 ปี"])
 })

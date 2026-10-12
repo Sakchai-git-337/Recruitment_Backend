@@ -61,21 +61,24 @@ var educationLevelLabels = map[string]string{
 
 // meetsRequirements checks an already valid form against the job's minimum age / experience / education.
 func meetsRequirements(jobID int, f map[string]any) (msg, field string, err error) {
-	var minAge, minExp *int
+	var minAge, maxAge, minExp *int
 	var minEdu string
 	if err = database.DB.QueryRow(context.Background(),
-		`SELECT min_age, min_experience_years, min_education FROM jobs WHERE job_id = $1`, jobID).Scan(&minAge, &minExp, &minEdu); err != nil {
+		`SELECT min_age, max_age, min_experience_years, min_education FROM jobs WHERE job_id = $1`, jobID).Scan(&minAge, &maxAge, &minExp, &minEdu); err != nil {
 		return "", "", err
 	}
-	if minAge != nil {
+	if minAge != nil || maxAge != nil {
 		dob, _ := time.Parse("2006-01-02", str(f, "date_of_birth"))
 		today, _ := time.Parse("2006-01-02", bangkokToday())
 		age := today.Year() - dob.Year()
 		if today.Month() < dob.Month() || today.Month() == dob.Month() && today.Day() < dob.Day() {
 			age--
 		}
-		if age < *minAge {
+		if minAge != nil && age < *minAge {
 			return fmt.Sprintf("ตำแหน่งนี้รับอายุ %d ปีขึ้นไป (อายุของคุณ %d ปี)", *minAge, age), "date_of_birth", nil
+		}
+		if maxAge != nil && age > *maxAge {
+			return fmt.Sprintf("ตำแหน่งนี้รับอายุไม่เกิน %d ปี (อายุของคุณ %d ปี)", *maxAge, age), "date_of_birth", nil
 		}
 	}
 	if minExp != nil {

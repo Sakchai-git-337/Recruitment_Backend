@@ -15,19 +15,23 @@ import (
 
 const jobCols = `job_id, title, description, requirement, location, status, created_by,
 	department, employment_type, salary_min, salary_max, headcount, to_char(closing_date, 'YYYY-MM-DD'), has_probation,
-	min_age, min_experience_years, min_education, created_at`
+	min_age, max_age, min_experience_years, min_education, created_at`
 
 func scanJob(row pgx.Row, j *models.Job) error {
 	return row.Scan(&j.JobID, &j.Title, &j.Description, &j.Requirement, &j.Location, &j.Status, &j.CreatedBy,
 		&j.Department, &j.EmploymentType, &j.SalaryMin, &j.SalaryMax, &j.Headcount, &j.ClosingDate, &j.HasProbation,
-		&j.MinAge, &j.MinExperienceYears, &j.MinEducation, &j.CreatedAt)
+		&j.MinAge, &j.MaxAge, &j.MinExperienceYears, &j.MinEducation, &j.CreatedAt)
 }
 
 // checkRequirements validates a job's applicant requirements; returns false after responding 400.
-func checkRequirements(c *gin.Context, minAge, minExp *int, minEdu *string) bool {
+func checkRequirements(c *gin.Context, minAge, maxAge, minExp *int, minEdu *string) bool {
 	switch {
 	case minAge != nil && (*minAge < 15 || *minAge > 70):
 		httperr.Respond(c, http.StatusBadRequest, "อายุขั้นต่ำต้องอยู่ระหว่าง 15-70 ปี")
+	case maxAge != nil && (*maxAge < 15 || *maxAge > 70):
+		httperr.Respond(c, http.StatusBadRequest, "อายุสูงสุดต้องอยู่ระหว่าง 15-70 ปี")
+	case minAge != nil && maxAge != nil && *maxAge < *minAge:
+		httperr.Respond(c, http.StatusBadRequest, "อายุสูงสุดต้องไม่น้อยกว่าอายุขั้นต่ำ")
 	case minExp != nil && (*minExp < 0 || *minExp > 50):
 		httperr.Respond(c, http.StatusBadRequest, "ประสบการณ์ขั้นต่ำต้องอยู่ระหว่าง 0-50 ปี")
 	case minEdu != nil && *minEdu != "" && !educationLevels[*minEdu]:
@@ -187,7 +191,7 @@ func CreateJob(c *gin.Context) {
 	if !checkJobExtras(c, job.SalaryMin, job.SalaryMax, in.Headcount) {
 		return
 	}
-	if !checkRequirements(c, job.MinAge, job.MinExperienceYears, &job.MinEducation) {
+	if !checkRequirements(c, job.MinAge, job.MaxAge, job.MinExperienceYears, &job.MinEducation) {
 		return
 	}
 	closing, ok := parseDate(c, job.ClosingDate)
@@ -205,12 +209,12 @@ func CreateJob(c *gin.Context) {
 		context.Background(),
 		`INSERT INTO jobs (title, description, requirement, location, status, created_by,
 			department, employment_type, salary_min, salary_max, headcount, closing_date, has_probation,
-			min_age, min_experience_years, min_education)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+			min_age, max_age, min_experience_years, min_education)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 		RETURNING `+jobCols,
 		job.Title, job.Description, job.Requirement, job.Location, job.Status, job.CreatedBy,
 		job.Department, job.EmploymentType, job.SalaryMin, job.SalaryMax, hc, closing, job.HasProbation,
-		job.MinAge, job.MinExperienceYears, job.MinEducation,
+		job.MinAge, job.MaxAge, job.MinExperienceYears, job.MinEducation,
 	), &job)
 
 	if err != nil {
@@ -268,6 +272,7 @@ func UpdateJob(c *gin.Context) {
 		ClosingDate        models.Optional[string] `json:"closing_date"`
 		HasProbation       *bool                   `json:"has_probation"`
 		MinAge             models.Optional[int]    `json:"min_age"`
+		MaxAge             models.Optional[int]    `json:"max_age"`
 		MinExperienceYears models.Optional[int]    `json:"min_experience_years"`
 		MinEducation       *string                 `json:"min_education"`
 	}
@@ -280,7 +285,7 @@ func UpdateJob(c *gin.Context) {
 	if data.Title == nil && data.Description == nil && data.Requirement == nil && data.Location == nil && data.Status == nil &&
 		data.Department == nil && data.EmploymentType == nil && data.Headcount == nil &&
 		!data.SalaryMin.Set && !data.SalaryMax.Set && !data.ClosingDate.Set && data.HasProbation == nil &&
-		!data.MinAge.Set && !data.MinExperienceYears.Set && data.MinEducation == nil {
+		!data.MinAge.Set && !data.MaxAge.Set && !data.MinExperienceYears.Set && data.MinEducation == nil {
 		httperr.Respond(c, http.StatusBadRequest, "ไม่มีข้อมูลที่ต้องแก้ไข")
 		return
 	}
@@ -306,9 +311,9 @@ func UpdateJob(c *gin.Context) {
 	}
 
 	// validate the salary range as it will be after the update
-	var curMin, curMax *int
+	var curMin, curMax, curMinAge, curMaxAge *int
 	err := database.DB.QueryRow(context.Background(),
-		`SELECT salary_min, salary_max FROM jobs WHERE job_id = $1`, id).Scan(&curMin, &curMax)
+		`SELECT salary_min, salary_max, min_age, max_age FROM jobs WHERE job_id = $1`, id).Scan(&curMin, &curMax, &curMinAge, &curMaxAge)
 	if err != nil {
 		httperr.RespondDB(c, err)
 		return
@@ -323,7 +328,14 @@ func UpdateJob(c *gin.Context) {
 	if !checkJobExtras(c, newMin, newMax, data.Headcount) {
 		return
 	}
-	if !checkRequirements(c, data.MinAge.Value, data.MinExperienceYears.Value, data.MinEducation) {
+	effMinAge, effMaxAge := curMinAge, curMaxAge
+	if data.MinAge.Set {
+		effMinAge = data.MinAge.Value
+	}
+	if data.MaxAge.Set {
+		effMaxAge = data.MaxAge.Value
+	}
+	if !checkRequirements(c, effMinAge, effMaxAge, data.MinExperienceYears.Value, data.MinEducation) {
 		return
 	}
 
@@ -347,7 +359,8 @@ func UpdateJob(c *gin.Context) {
 			has_probation = COALESCE($16, has_probation),
 			min_age = CASE WHEN $17::boolean THEN $18::int ELSE min_age END,
 			min_experience_years = CASE WHEN $19::boolean THEN $20::int ELSE min_experience_years END,
-			min_education = COALESCE($21, min_education)
+			min_education = COALESCE($21, min_education),
+			max_age = CASE WHEN $22::boolean THEN $23::int ELSE max_age END
 		WHERE job_id = $15
 		RETURNING `+jobCols,
 		data.Title,
@@ -366,6 +379,7 @@ func UpdateJob(c *gin.Context) {
 		data.MinAge.Set, data.MinAge.Value,
 		data.MinExperienceYears.Set, data.MinExperienceYears.Value,
 		data.MinEducation,
+		data.MaxAge.Set, data.MaxAge.Value,
 	), &job)
 
 	if err != nil {

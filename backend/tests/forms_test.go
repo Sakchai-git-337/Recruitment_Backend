@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -386,8 +387,34 @@ func TestJobRequirements(t *testing.T) {
 	set(map[string]any{"min_experience_years": nil, "min_education": "master_or_higher"})
 	reject("education too low", "ปริญญาโทขึ้นไป", "education")
 
-	set(map[string]any{"min_age": 22, "min_experience_years": 0, "min_education": "bachelor"})
+	set(map[string]any{"min_experience_years": 0, "min_education": "bachelor", "max_age": 25})
+	reject("too old", "ไม่เกิน 25 ปี", "date_of_birth")
+
+	set(map[string]any{"min_age": 22, "max_age": nil, "min_experience_years": 0, "min_education": "bachelor"})
 	if w := submit(t, e.r, e.ta, e.job, validForm(), goodFiles()); w.Code != 201 {
 		t.Fatal("meets requirements:", w.Code, w.Body.String())
+	}
+}
+
+func TestJobMaxAge(t *testing.T) {
+	r := newTestRouter(t)
+	seedUser(t, "HR", "hr@x.com", "pw", "recruitment")
+	hr := loginToken(t, r, "hr@x.com", "pw")
+	w := doJSON(t, r, "POST", "/jobs", hr, jobBody(map[string]any{"min_age": 20, "max_age": 45}))
+	if w.Code != 201 || decodeMap(t, w.Body.Bytes())["max_age"] != float64(45) {
+		t.Fatalf("create: %d %s", w.Code, w.Body.String())
+	}
+	id := int(decodeMap(t, w.Body.Bytes())["job_id"].(float64))
+	path := fmt.Sprintf("/jobs/%d", id)
+	for _, body := range []map[string]any{{"max_age": 10}, {"max_age": 71}, {"max_age": 19}} { // 19 < stored min 20
+		if w := doJSON(t, r, "PATCH", path, hr, body); w.Code != 400 {
+			t.Fatalf("%v: want 400 got %d", body, w.Code)
+		}
+	}
+	if w := doJSON(t, r, "POST", "/jobs", hr, jobBody(map[string]any{"min_age": 30, "max_age": 25})); w.Code != 400 {
+		t.Fatalf("create max<min: %d", w.Code)
+	}
+	if w := doJSON(t, r, "PATCH", path, hr, map[string]any{"max_age": nil}); w.Code != 200 || decodeMap(t, w.Body.Bytes())["max_age"] != nil {
+		t.Fatalf("clear: %d %s", w.Code, w.Body.String())
 	}
 }

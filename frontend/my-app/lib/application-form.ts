@@ -380,7 +380,7 @@ function validateFields(fields: Field[], data: Row, prefix: string, form: Applic
 }
 
 /** a job's applicant requirements (Job fields); null / "" = none */
-export type Requirements = { min_age?: number | null; min_experience_years?: number | null; min_education?: string }
+export type Requirements = { min_age?: number | null; max_age?: number | null; min_experience_years?: number | null; min_education?: string }
 
 /** ม.ปลาย and ปวช. count the same; mirrors educationRank in the backend */
 export const EDUCATION_RANK: Record<string, number> = {
@@ -390,16 +390,20 @@ export const EDUCATION_RANK: Record<string, number> = {
 /** human-readable requirement lines, e.g. ["อายุ 22 ปีขึ้นไป", "วุฒิ ปริญญาตรี ขึ้นไป"] */
 export function requirementLines(req?: Requirements | null): string[] {
   const out: string[] = []
-  if (req?.min_age != null) out.push(`อายุ ${req.min_age} ปีขึ้นไป`)
+  const [lo, hi] = [req?.min_age ?? null, req?.max_age ?? null]
+  if (lo != null && hi != null) out.push(`อายุ ${lo}-${hi} ปี`)
+  else if (lo != null) out.push(`อายุ ${lo} ปีขึ้นไป`)
+  else if (hi != null) out.push(`อายุไม่เกิน ${hi} ปี`)
   if (req?.min_experience_years) out.push(`ประสบการณ์ทำงาน ${req.min_experience_years} ปีขึ้นไป`)
   if (req?.min_education) out.push(`วุฒิการศึกษา ${OPTION_LABELS["education.level"]?.[req.min_education] ?? req.min_education} ขึ้นไป`)
   return out
 }
 
 function checkRequirements(sectionId: string, form: ApplicationForm, req: Requirements, errors: Errors) {
-  if (sectionId === "personal" && req.min_age != null && !errors.date_of_birth) {
+  if (sectionId === "personal" && (req.min_age != null || req.max_age != null) && !errors.date_of_birth) {
     const age = computeAge(String(form.date_of_birth ?? ""))
-    if (age != null && age < req.min_age) errors.date_of_birth = `ตำแหน่งนี้รับอายุ ${req.min_age} ปีขึ้นไป (อายุของคุณ ${age} ปี)`
+    if (age != null && req.min_age != null && age < req.min_age) errors.date_of_birth = `ตำแหน่งนี้รับอายุ ${req.min_age} ปีขึ้นไป (อายุของคุณ ${age} ปี)`
+    else if (age != null && req.max_age != null && age > req.max_age) errors.date_of_birth = `ตำแหน่งนี้รับอายุไม่เกิน ${req.max_age} ปี (อายุของคุณ ${age} ปี)`
   }
   if (sectionId === "experience" && req.min_experience_years && !errors.years_of_experience) {
     const y = Number(form.years_of_experience)
