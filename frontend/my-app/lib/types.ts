@@ -36,7 +36,7 @@ export type Interview = {
 }
 export type WorkTest = {
   test_id: number; application_id: number; assigned_by: number
-  test_date: string; test_result: string; test_note: string
+  test_date: string; test_time: string; test_result: string; test_note: string
 }
 
 export const APP_STATUSES: AppStatus[] = ["pending", "screening", "interview", "probation", "passed", "rejected"]

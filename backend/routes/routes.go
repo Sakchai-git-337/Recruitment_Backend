@@ -41,6 +41,7 @@ func Setup() *gin.Engine {
 	auth.GET("/documents/:id", handlers.GetDocument)
 	auth.GET("/me/application-form", handlers.GetMyApplicationForm)
 	auth.GET("/interviews", handlers.GetInterviews)
+	auth.GET("/work-tests", handlers.GetWorkTests)
 	auth.GET("/interviews/:id", handlers.GetInterviewByID)
 
 	hr := auth.Group("/", middleware.RequireRole("recruitment"))
@@ -62,7 +63,6 @@ func Setup() *gin.Engine {
 	hr.DELETE("/interviews/:id", handlers.DeleteInterview)
 	hr.POST("/work-tests", handlers.CreateWorkTest)
 	hr.DELETE("/work-tests/:id", handlers.DeleteWorkTest)
-	hr.GET("/work-tests", handlers.GetWorkTests)
 	hr.GET("/work-tests/:id", handlers.GetWorkTestByID)
 	hr.PATCH("/work-tests/:id", handlers.UpdateWorkTest)
 

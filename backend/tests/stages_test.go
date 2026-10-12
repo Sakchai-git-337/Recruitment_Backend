@@ -61,9 +61,10 @@ func TestStages(t *testing.T) {
 	}
 	var wt idr
 	must("wt no date", 400, "POST", "/work-tests", hr, map[string]any{"application_id": appA})
-	must("wt bad result", 400, "POST", "/work-tests", hr, map[string]any{"application_id": appA, "test_date": "2026-11-03T09:00:00Z", "test_result": "maybe"})
-	json.Unmarshal(must("wt", 201, "POST", "/work-tests", hr, map[string]any{"application_id": appA, "assigned_by": 999, "test_date": "2026-11-03T09:00:00Z"}), &wt)
-	must("wt2", 201, "POST", "/work-tests", hr, map[string]any{"application_id": appB, "test_date": "2026-11-03T09:00:00Z"})
+	must("wt bad result", 400, "POST", "/work-tests", hr, map[string]any{"application_id": appA, "test_date": "2026-11-03", "test_time": "09:00", "test_result": "maybe"})
+	must("wt no time", 400, "POST", "/work-tests", hr, map[string]any{"application_id": appA, "test_date": "2026-11-03"})
+	json.Unmarshal(must("wt", 201, "POST", "/work-tests", hr, map[string]any{"application_id": appA, "assigned_by": 999, "test_date": "2026-11-03", "test_time": "09:00"}), &wt)
+	must("wt2", 201, "POST", "/work-tests", hr, map[string]any{"application_id": appB, "test_date": "2026-11-03", "test_time": "09:00"})
 	if wt.TestResult != "pending" || wt.AssignedBy != hrU.UserID {
 		t.Fatalf("wt=%+v", wt)
 	}
@@ -109,7 +110,7 @@ func TestStages(t *testing.T) {
 		must("wt patch", 200, "PATCH", fmt.Sprintf("/work-tests/%d", wt.TestID), hr, map[string]any{"test_note": "ok"})
 		var w map[string]any
 		json.Unmarshal(must("wt get", 200, "GET", fmt.Sprintf("/work-tests/%d", wt.TestID), hr, nil), &w)
-		if w["test_result"] != "pending" || w["test_note"] != "ok" || w["test_date"] == nil {
+		if w["test_result"] != "pending" || w["test_note"] != "ok" || w["test_date"] != "2026-11-03" || w["test_time"] != "09:00:00" {
 			t.Fatalf("%v", w)
 		}
 		must("wt bad", 400, "PATCH", fmt.Sprintf("/work-tests/%d", wt.TestID), hr, map[string]any{"test_result": "zz"})
@@ -126,6 +127,11 @@ func TestStages(t *testing.T) {
 		json.Unmarshal(must("own", 200, "GET", fmt.Sprintf("/interviews/%d", iv.InterviewID), ta, nil), &own)
 		if own["result"] != "" || own["note"] != "" {
 			t.Fatalf("%v", own)
+		}
+		var wts []map[string]any
+		json.Unmarshal(must("wt list", 200, "GET", "/work-tests", ta, nil), &wts)
+		if len(wts) != 1 || int(wts[0]["test_id"].(float64)) != wt.TestID || wts[0]["test_result"] != "" || wts[0]["test_note"] != "" {
+			t.Fatalf("%v", wts)
 		}
 		must("other", 404, "GET", fmt.Sprintf("/interviews/%d", iv2.InterviewID), ta, nil)
 		must("screenings", 403, "GET", "/screenings", ta, nil)

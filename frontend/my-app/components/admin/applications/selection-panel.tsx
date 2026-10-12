@@ -109,14 +109,18 @@ function InterviewRow({ i, run, busy }: { i: Interview } & P) {
 }
 
 function WorkTestRow({ w, run, busy }: { w: WorkTest } & P) {
+  const [date, setDate] = useState(day(w.test_date))
+  const [t, setT] = useState(time(w.test_time))
   const [result, setResult] = useState((w.test_result || "pending") as Result)
   const [note, setNote] = useState(w.test_note)
   return (
     <Row
-      busy={busy} meta={`วันที่ทดสอบ ${formatDate(w.test_date)}`}
-      onSave={() => run(() => api(`/work-tests/${w.test_id}`, { method: "PATCH", body: { test_result: result, test_note: note } }), "บันทึกแล้ว")}
+      busy={busy} canSave={!!date && !!t}
+      onSave={() => run(() => api(`/work-tests/${w.test_id}`, { method: "PATCH", body: { test_date: date, test_time: t, test_result: result, test_note: note } }), "บันทึกแล้ว")}
       onDelete={() => run(() => api(`/work-tests/${w.test_id}`, { method: "DELETE" }), "ลบแล้ว")}
     >
+      <FormField label="วันที่"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></FormField>
+      <FormField label="เวลา"><Input type="time" value={t} onChange={(e) => setT(e.target.value)} /></FormField>
       <FormField label="ผล"><Pick label="ผล" value={result} onChange={setResult} labels={RESULT_LABEL} /></FormField>
       <FormField label="หมายเหตุ" className="lg:col-span-2"><Input value={note} onChange={(e) => setNote(e.target.value)} /></FormField>
     </Row>
@@ -164,13 +168,15 @@ function AddInterview({ appId, run, busy }: { appId: number } & P) {
 
 function AddWorkTest({ appId, run, busy }: { appId: number } & P) {
   const [date, setDate] = useState("")
+  const [t, setT] = useState("")
   const [note, setNote] = useState("")
   return (
-    <AddForm busy={busy} label="มอบหมายแบบทดสอบ" onSubmit={() =>
-      run(() => api("/work-tests", { method: "POST", body: { application_id: appId, test_date: new Date(date + "T00:00").toISOString(), test_result: "pending", test_note: note } }), "มอบหมายแบบทดสอบแล้ว")
-        .then((ok) => { if (ok) { setDate(""); setNote("") } return ok })}>
-      <FormField label="วันที่ทดสอบ" required><Input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></FormField>
-      <FormField label="หมายเหตุ" className="lg:col-span-2"><Input value={note} onChange={(e) => setNote(e.target.value)} /></FormField>
+    <AddForm busy={busy} label="นัดวันทดสอบงาน" onSubmit={() =>
+      run(() => api("/work-tests", { method: "POST", body: { application_id: appId, test_date: date, test_time: t, test_result: "pending", test_note: note } }), "นัดวันทดสอบงานแล้ว")
+        .then((ok) => { if (ok) { setDate(""); setT(""); setNote("") } return ok })}>
+      <FormField label="วันที่" required><Input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></FormField>
+      <FormField label="เวลา" required><Input type="time" required value={t} onChange={(e) => setT(e.target.value)} /></FormField>
+      <FormField label="หมายเหตุ"><Input value={note} onChange={(e) => setNote(e.target.value)} /></FormField>
     </AddForm>
   )
 }
@@ -185,7 +191,7 @@ export function SelectionPanel({ appId, screenings, interviews, workTests, run, 
         list={screenings.map((s) => <ScreeningRow key={s.screening_id} s={s} {...p} />)} form={<AddScreening appId={appId} {...p} />} />
       <Section title="สัมภาษณ์" icon={Users} empty="ยังไม่มีการนัดสัมภาษณ์"
         list={interviews.map((i) => <InterviewRow key={i.interview_id} i={i} {...p} />)} form={<AddInterview appId={appId} {...p} />} />
-      <Section title="แบบทดสอบงาน" icon={ClipboardCheck} empty="ยังไม่มีแบบทดสอบ"
+      <Section title="การทดสอบงาน" icon={ClipboardCheck} empty="ยังไม่มีการนัดทดสอบงาน"
         list={workTests.map((w) => <WorkTestRow key={w.test_id} w={w} {...p} />)} form={<AddWorkTest appId={appId} {...p} />} />
     </div>
   )

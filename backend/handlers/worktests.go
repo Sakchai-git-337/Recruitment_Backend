@@ -3,15 +3,26 @@ package handlers
 import (
 	"context"
 	"net/http"
+	"fmt"
 	"strconv"
-	"time"
 
 	"backend/database"
 	"backend/httperr"
 	"backend/middleware"
 	"backend/models"
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 )
+
+const workTestSelect = `
+	SELECT w.test_id, w.application_id, w.assigned_by, w.test_date::text, w.test_time::text, w.test_result, w.test_note
+	FROM work_tests w
+	JOIN applications a ON a.application_id = w.application_id
+`
+
+func scanWorkTest(row pgx.Row, w *models.WorkTest) error {
+	return row.Scan(&w.TestID, &w.ApplicationID, &w.AssignedBy, &w.TestDate, &w.TestTime, &w.TestResult, &w.TestNote)
+}
 
 func validTestResult(s string) bool {
 	return s == "pass" || s == "fail" || s == "pending"
@@ -28,8 +39,8 @@ func CreateWorkTest(c *gin.Context) {
 	// assigned_by always comes from the token, never the body
 	test.AssignedBy = middleware.CurrentUser(c).UserID
 
-	if test.ApplicationID == 0 || test.TestDate.IsZero() {
-		httperr.Respond(c, http.StatusBadRequest, "ต้องระบุ application_id และ test_date")
+	if test.ApplicationID == 0 || test.TestDate == "" || test.TestTime == "" {
+		httperr.Respond(c, http.StatusBadRequest, "ต้องระบุ application_id, test_date และ test_time")
 		return
 	}
 
@@ -44,13 +55,14 @@ func CreateWorkTest(c *gin.Context) {
 	err := database.DB.QueryRow(
 		context.Background(),
 		`
-		INSERT INTO work_tests (application_id, assigned_by, test_date, test_result, test_note)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO work_tests (application_id, assigned_by, test_date, test_time, test_result, test_note)
+		VALUES ($1, $2, $3::date, $4::time, $5, $6)
 		RETURNING test_id
 		`,
 		test.ApplicationID,
 		test.AssignedBy,
 		test.TestDate,
+		test.TestTime,
 		test.TestResult,
 		test.TestNote,
 	).Scan(&test.TestID)
@@ -64,23 +76,28 @@ func CreateWorkTest(c *gin.Context) {
 }
 
 func GetWorkTests(c *gin.Context) {
-	query := `
-		SELECT test_id, application_id, assigned_by,
-		       test_date, test_result, test_note
-		FROM work_tests
-		WHERE 1=1`
+	query := workTestSelect + " WHERE 1=1"
 	args := []any{}
+	add := func(col string, val any) {
+		args = append(args, val)
+		query += fmt.Sprintf(" AND %s = $%d", col, len(args))
+	}
+
 	if v := c.Query("application_id"); v != "" {
 		n, err := strconv.ParseInt(v, 10, 32)
 		if err != nil {
 			httperr.Respond(c, http.StatusBadRequest, "application_id ไม่ถูกต้อง")
 			return
 		}
-		args = append(args, n)
-		query += " AND application_id = $1"
+		add("w.application_id", n)
 	}
 
-	rows, err := database.DB.Query(context.Background(), query+" ORDER BY test_id", args...)
+	hr := middleware.IsHR(c)
+	if !hr {
+		add("a.user_id", middleware.CurrentUser(c).UserID)
+	}
+
+	rows, err := database.DB.Query(context.Background(), query+" ORDER BY w.test_id", args...)
 	if err != nil {
 		httperr.RespondDB(c, err)
 		return
@@ -92,21 +109,13 @@ func GetWorkTests(c *gin.Context) {
 
 	for rows.Next() {
 		var test models.WorkTest
-
-		err := rows.Scan(
-			&test.TestID,
-			&test.ApplicationID,
-			&test.AssignedBy,
-			&test.TestDate,
-			&test.TestResult,
-			&test.TestNote,
-		)
-
-		if err != nil {
+		if err := scanWorkTest(rows, &test); err != nil {
 			httperr.RespondDB(c, err)
 			return
 		}
-
+		if !hr {
+			test.TestResult, test.TestNote = "", ""
+		}
 		tests = append(tests, test)
 	}
 
@@ -126,25 +135,7 @@ func GetWorkTestByID(c *gin.Context) {
 
 	var test models.WorkTest
 
-	err := database.DB.QueryRow(
-		context.Background(),
-		`
-		SELECT test_id, application_id, assigned_by,
-		       test_date, test_result, test_note
-		FROM work_tests
-		WHERE test_id = $1
-		`,
-		id,
-	).Scan(
-		&test.TestID,
-		&test.ApplicationID,
-		&test.AssignedBy,
-		&test.TestDate,
-		&test.TestResult,
-		&test.TestNote,
-	)
-
-	if err != nil {
+	if err := scanWorkTest(database.DB.QueryRow(context.Background(), workTestSelect+" WHERE w.test_id = $1", id), &test); err != nil {
 		httperr.RespondDB(c, err)
 		return
 	}
@@ -159,9 +150,10 @@ func UpdateWorkTest(c *gin.Context) {
 	}
 
 	var data struct {
-		TestDate   *time.Time `json:"test_date"`
-		TestResult *string    `json:"test_result"`
-		TestNote   *string    `json:"test_note"`
+		TestDate   *string `json:"test_date"`
+		TestTime   *string `json:"test_time"`
+		TestResult *string `json:"test_result"`
+		TestNote   *string `json:"test_note"`
 	}
 
 	if err := c.ShouldBindJSON(&data); err != nil {
@@ -169,8 +161,8 @@ func UpdateWorkTest(c *gin.Context) {
 		return
 	}
 
-	if data.TestDate == nil && data.TestResult == nil && data.TestNote == nil {
-		httperr.Respond(c, http.StatusBadRequest, "ต้องระบุ test_date, test_result หรือ test_note")
+	if data.TestDate == nil && data.TestTime == nil && data.TestResult == nil && data.TestNote == nil {
+		httperr.Respond(c, http.StatusBadRequest, "ต้องระบุ test_date, test_time, test_result หรือ test_note")
 		return
 	}
 
@@ -183,12 +175,14 @@ func UpdateWorkTest(c *gin.Context) {
 		context.Background(),
 		`
 		UPDATE work_tests
-		SET test_date = COALESCE($1, test_date),
-			test_result = COALESCE($2, test_result),
-			test_note = COALESCE($3, test_note)
-		WHERE test_id = $4
+		SET test_date = COALESCE($1::date, test_date),
+			test_time = COALESCE($2::time, test_time),
+			test_result = COALESCE($3, test_result),
+			test_note = COALESCE($4, test_note)
+		WHERE test_id = $5
 		`,
 		data.TestDate,
+		data.TestTime,
 		data.TestResult,
 		data.TestNote,
 		id,

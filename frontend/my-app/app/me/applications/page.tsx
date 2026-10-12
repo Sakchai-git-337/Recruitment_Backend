@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
-import { CalendarClock, FileText, Folder, Inbox, Lock, Search } from "lucide-react"
+import { CalendarClock, ClipboardCheck, FileText, Folder, Inbox, Lock, Search } from "lucide-react"
 import { api } from "@/lib/api"
+import { nextWorkTest } from "@/lib/appointments"
 import { formatDate } from "@/lib/format"
 import { localToday, showClosedNotice } from "@/lib/job-closed"
-import { APP_STATUSES, APP_STATUS_LABEL, type AppStatus, type Application, type Interview } from "@/lib/types"
+import { APP_STATUSES, APP_STATUS_LABEL, type AppStatus, type Application, type Interview, type WorkTest } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { PublicShell } from "@/components/app/public-shell"
 import { RequireRole } from "@/components/app/require-role"
@@ -26,13 +27,13 @@ function nextInterview(appId: number, interviews: Interview[]): Interview | unde
 }
 
 function Content() {
-  const [data, setData] = useState<{ apps: Application[]; interviews: Interview[] } | null>(null)
+  const [data, setData] = useState<{ apps: Application[]; interviews: Interview[]; workTests: WorkTest[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [form, setForm] = useState<Application | null>(null)
   const [docs, setDocs] = useState<Application | null>(null)
   const [status, setStatus] = useState<AppStatus | "all">("all")
 
-  const fetchAll = () => Promise.all([api<Application[]>("/applications"), api<Interview[]>("/interviews")]).then(([apps, interviews]) => ({ apps, interviews }))
+  const fetchAll = () => Promise.all([api<Application[]>("/applications"), api<Interview[]>("/interviews"), api<WorkTest[]>("/work-tests")]).then(([apps, interviews, workTests]) => ({ apps, interviews, workTests }))
   const retry = useCallback(() => {
     setError(null)
     setData(null)
@@ -56,7 +57,7 @@ function Content() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
-      <PageHeader title="ใบสมัครของฉัน" description="ติดตามสถานะใบสมัครและนัดสัมภาษณ์ของคุณ" />
+      <PageHeader title="ใบสมัครของฉัน" description="ติดตามสถานะใบสมัครและนัดหมายของคุณ" />
       {error ? (
         <ErrorState message={error} onRetry={retry} />
       ) : !data ? (
@@ -86,6 +87,7 @@ function Content() {
         <ul className="space-y-4">
           {data.apps.filter((a) => status === "all" || a.status === status).sort((a, b) => b.apply_date.localeCompare(a.apply_date)).map((a) => {
             const iv = a.status === "rejected" || a.status === "passed" ? undefined : nextInterview(a.application_id, data.interviews)
+            const wt = a.status === "rejected" || a.status === "passed" ? undefined : nextWorkTest(a.application_id, data.workTests, localToday())
             return (
               <li key={a.application_id} className="rounded-xl border bg-card p-5 shadow-xs sm:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -114,6 +116,12 @@ function Content() {
                   <div className="mt-5 flex items-center gap-3 rounded-lg border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
                     <CalendarClock className="size-5 shrink-0 text-amber-600 dark:text-amber-400" />
                     <span>นัดสัมภาษณ์ <b>{formatDate(iv.interview_date)}</b> เวลา <b>{iv.interview_time.slice(0, 5)} น.</b></span>
+                  </div>
+                )}
+                {wt && (
+                  <div className="mt-5 flex items-center gap-3 rounded-lg border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
+                    <ClipboardCheck className="size-5 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <span>นัดทดสอบงาน <b>{formatDate(wt.test_date)}</b> เวลา <b>{wt.test_time.slice(0, 5)} น.</b></span>
                   </div>
                 )}
                 <div className="mt-5 flex flex-wrap gap-2 border-t pt-4">
